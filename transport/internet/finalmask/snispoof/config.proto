@@ -1,0 +1,12 @@
+syntax = "proto3";
+
+package xray.transport.internet.finalmask.snispoof;
+option csharp_namespace = "Xray.Transport.Internet.Finalmask.Snispoof";
+option go_package = "github.com/xtls/xray-core/transport/internet/finalmask/snispoof";
+option java_package = "com.xray.transport.internet.finalmask.snispoof";
+option java_multiple_files = true;
+
+message Config {
+  string method = 1;
+  string sni = 2;
+}

@@ -32,6 +32,7 @@ import (
 	"github.com/xtls/xray-core/transport/internet/finalmask/proxyprotocol"
 	"github.com/xtls/xray-core/transport/internet/finalmask/realm"
 	"github.com/xtls/xray-core/transport/internet/finalmask/salamander"
+	"github.com/xtls/xray-core/transport/internet/finalmask/snispoof"
 	"github.com/xtls/xray-core/transport/internet/finalmask/sudoku"
 	"github.com/xtls/xray-core/transport/internet/finalmask/turn"
 	"github.com/xtls/xray-core/transport/internet/finalmask/udphop"
@@ -85,6 +86,7 @@ var (
 		"header-custom":  func() interface{} { return new(HeaderCustomTCP) },
 		"proxy-protocol": func() interface{} { return new(ProxyProtocol) },
 		"fragment":       func() interface{} { return new(FragmentMask) },
+		"sni-spoof":      func() interface{} { return new(SNISpoof) },
 		"sudoku":         func() interface{} { return new(Sudoku) },
 		"xmc":            func() interface{} { return new(XMC) },
 	}, "type", "settings")
@@ -290,6 +292,26 @@ func (c *HeaderCustomTCP) Build() (proto.Message, error) {
 		Servers: servers,
 		Errors:  errors,
 	}, nil
+}
+
+type SNISpoof struct {
+	Method string `json:"method"`
+	SNI    string `json:"sni"`
+}
+
+func (c *SNISpoof) Build() (proto.Message, error) {
+	switch c.Method {
+	case "":
+		c.Method = snispoof.MethodWrongAck
+	case snispoof.MethodWrongSequence, snispoof.MethodWrongChecksum, snispoof.MethodWrongAck,
+		snispoof.MethodWrongMD5, snispoof.MethodWrongTimestamp:
+	default:
+		return nil, errors.New("sni-spoof: unsupported method ", c.Method)
+	}
+	if c.SNI == "" {
+		return nil, errors.New("sni-spoof: sni is required")
+	}
+	return &snispoof.Config{Method: c.Method, Sni: c.SNI}, nil
 }
 
 type FragmentMask struct {
