@@ -19,13 +19,17 @@ const (
 // linuxInjector sends the fake through a raw socket. Needs CAP_NET_RAW and CAP_NET_ADMIN.
 type linuxInjector struct {
 	method    string
+	ttl       uint8
 	fd        int
 	src, dst  netip.AddrPort
 	seq, ack  uint32
 	timestamp uint32
 }
 
-func newInjector(conn *net.TCPConn, method string) (injector, error) {
+func newInjector(conn *net.TCPConn, method string, ttl uint8, sni string) (injector, error) {
+	if method == MethodWrongTTL {
+		return newWrongTTLInjector(conn, ttl, sni), nil
+	}
 	src, dst := endpoints(conn)
 	family := unix.AF_INET
 	if dst.Addr().Is6() {
@@ -36,7 +40,7 @@ func newInjector(conn *net.TCPConn, method string) (injector, error) {
 	if err != nil {
 		return nil, errors.New("open raw socket (needs CAP_NET_RAW)").Base(err)
 	}
-	i := &linuxInjector{method: method, fd: fd, src: src, dst: dst}
+	i := &linuxInjector{method: method, ttl: ttl, fd: fd, src: src, dst: dst}
 
 	rc, err := conn.SyscallConn()
 	if err == nil {
@@ -122,8 +126,8 @@ func (i *linuxInjector) readSequences(s int) (err error) {
 	return nil
 }
 
-func (i *linuxInjector) send(fake []byte, write func() (int, error)) (int, error) {
-	packet, err := buildPacket(i.method, i.src, i.dst, i.seq, i.ack, i.timestamp, nil, fake)
+func (i *linuxInjector) send(fake, real []byte, write func([]byte) (int, error)) (int, error) {
+	packet, err := buildPacket(i.method, i.ttl, i.src, i.dst, i.seq, i.ack, i.timestamp, nil, fake)
 	if err != nil {
 		return 0, err
 	}
@@ -136,7 +140,8 @@ func (i *linuxInjector) send(fake []byte, write func() (int, error)) (int, error
 	if err := unix.Sendto(i.fd, packet, 0, to); err != nil {
 		return 0, errors.New("send the fake").Base(err)
 	}
-	return write()
+	return write(real)
 }
 
-func (i *linuxInjector) close() { unix.Close(i.fd) }
+func (i *linuxInjector) cancel() {}
+func (i *linuxInjector) close()  { unix.Close(i.fd) }

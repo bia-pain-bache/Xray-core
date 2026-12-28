@@ -34,8 +34,9 @@ func TestBuildPacketMethods(t *testing.T) {
 		}
 		for _, method := range []string{
 			MethodWrongSequence, MethodWrongChecksum, MethodWrongAck, MethodWrongMD5, MethodWrongTimestamp,
+			MethodWrongTTL,
 		} {
-			p, err := buildPacket(method, src, dst, 7, 100000, timestamp, nil, []byte(payload))
+			p, err := buildPacket(method, 8, src, dst, 7, 100000, timestamp, nil, []byte(payload))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -58,6 +59,10 @@ func TestBuildPacketMethods(t *testing.T) {
 				if !ok || got != timestamp-timestampAge {
 					t.Errorf("%s: timestamp = %d, present %v", method, got, ok)
 				}
+			case MethodWrongTTL:
+				if p[8] != 8 && ipLen == 20 || p[7] != 8 && ipLen == 40 {
+					t.Errorf("%s: IP TTL/hop limit was not set", method)
+				}
 			}
 			if binary.BigEndian.Uint32(tcp[4:]) != wantSeq || binary.BigEndian.Uint32(tcp[8:]) != wantAck ||
 				int(tcp[12]>>4)*4 != wantHeader || string(tcp[wantHeader:]) != payload {
@@ -76,7 +81,7 @@ func TestBuildPacketMethods(t *testing.T) {
 }
 
 func TestBuildPacketRejectsUnknownMethod(t *testing.T) {
-	_, err := buildPacket("unknown", netip.MustParseAddrPort("10.0.0.1:1"),
+	_, err := buildPacket("unknown", 8, netip.MustParseAddrPort("10.0.0.1:1"),
 		netip.MustParseAddrPort("10.0.0.2:2"), 1, 1, 0, nil, []byte("x"))
 	if err == nil {
 		t.Fatal("expected unknown method to fail")
@@ -118,10 +123,11 @@ func TestStaleTimestampWithoutCapturedOption(t *testing.T) {
 
 type failingInjector struct{}
 
-func (failingInjector) send([]byte, func() (int, error)) (int, error) {
+func (failingInjector) send([]byte, []byte, func([]byte) (int, error)) (int, error) {
 	return 0, errors.New("no injection")
 }
-func (failingInjector) close() {}
+func (failingInjector) cancel() {}
+func (failingInjector) close()  {}
 
 func TestFailedInjectionClosesConnection(t *testing.T) {
 	client, server := net.Pipe()

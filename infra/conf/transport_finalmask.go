@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"runtime"
 	"strings"
 
 	googleuuid "github.com/google/uuid"
@@ -297,21 +298,38 @@ func (c *HeaderCustomTCP) Build() (proto.Message, error) {
 type SNISpoof struct {
 	Method string `json:"method"`
 	SNI    string `json:"sni"`
+	TTL    int32  `json:"ttl"`
 }
 
 func (c *SNISpoof) Build() (proto.Message, error) {
 	switch c.Method {
 	case "":
-		c.Method = snispoof.MethodWrongAck
+		if runtime.GOOS == "android" {
+			c.Method = snispoof.MethodWrongTTL
+		} else {
+			c.Method = snispoof.MethodWrongAck
+		}
 	case snispoof.MethodWrongSequence, snispoof.MethodWrongChecksum, snispoof.MethodWrongAck,
-		snispoof.MethodWrongMD5, snispoof.MethodWrongTimestamp:
+		snispoof.MethodWrongMD5, snispoof.MethodWrongTimestamp, snispoof.MethodWrongTTL:
 	default:
 		return nil, errors.New("sni-spoof: unsupported method ", c.Method)
+	}
+	var ttl int32
+	if c.Method == snispoof.MethodWrongTTL {
+		ttl = c.TTL
+		if ttl == 0 {
+			ttl = snispoof.DefaultTTL
+		}
+		if ttl < 1 || ttl > 255 {
+			return nil, errors.New("sni-spoof: ttl must be from 1 through 255")
+		}
+	} else if c.TTL != 0 {
+		return nil, errors.New("sni-spoof: ttl requires method wrong-ttl")
 	}
 	if c.SNI == "" {
 		return nil, errors.New("sni-spoof: sni is required")
 	}
-	return &snispoof.Config{Method: c.Method, Sni: c.SNI}, nil
+	return &snispoof.Config{Method: c.Method, Sni: c.SNI, Ttl: ttl}, nil
 }
 
 type FragmentMask struct {

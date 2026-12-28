@@ -25,6 +25,7 @@ type Config struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Method        string                 `protobuf:"bytes,1,opt,name=method,proto3" json:"method,omitempty"`
 	Sni           string                 `protobuf:"bytes,2,opt,name=sni,proto3" json:"sni,omitempty"`
+	Ttl           int32                  `protobuf:"varint,3,opt,name=ttl,proto3" json:"ttl,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -73,14 +74,22 @@ func (x *Config) GetSni() string {
 	return ""
 }
 
+func (x *Config) GetTtl() int32 {
+	if x != nil {
+		return x.Ttl
+	}
+	return 0
+}
+
 var File_transport_internet_finalmask_snispoof_config_proto protoreflect.FileDescriptor
 
 const file_transport_internet_finalmask_snispoof_config_proto_rawDesc = "" +
 	"\n" +
-	"2transport/internet/finalmask/snispoof/config.proto\x12*xray.transport.internet.finalmask.snispoof\"2\n" +
+	"2transport/internet/finalmask/snispoof/config.proto\x12*xray.transport.internet.finalmask.snispoof\"D\n" +
 	"\x06Config\x12\x16\n" +
 	"\x06method\x18\x01 \x01(\tR\x06method\x12\x10\n" +
-	"\x03sni\x18\x02 \x01(\tR\x03sniB\xa0\x01\n" +
+	"\x03sni\x18\x02 \x01(\tR\x03sni\x12\x10\n" +
+	"\x03ttl\x18\x03 \x01(\x05R\x03ttlB\xa0\x01\n" +
 	".com.xray.transport.internet.finalmask.snispoofP\x01Z?github.com/xtls/xray-core/transport/internet/finalmask/snispoof\xaa\x02*Xray.Transport.Internet.Finalmask.Snispoofb\x06proto3"
 
 var (

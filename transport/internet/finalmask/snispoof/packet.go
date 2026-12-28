@@ -33,7 +33,7 @@ func fold(acc uint32) uint16 {
 
 // buildPacket returns the IP packet of the fake ClientHello. The sequence and acknowledgment
 // numbers are taken from the first real ClientHello packet (Windows) or socket state (Linux).
-func buildPacket(method string, src, dst netip.AddrPort, seq, ack, timestamp uint32, tcpOptions, payload []byte) ([]byte, error) {
+func buildPacket(method string, ttl uint8, src, dst netip.AddrPort, seq, ack, timestamp uint32, tcpOptions, payload []byte) ([]byte, error) {
 	var options []byte
 	switch method {
 	case MethodWrongSequence:
@@ -46,6 +46,7 @@ func buildPacket(method string, src, dst netip.AddrPort, seq, ack, timestamp uin
 		options[0], options[1] = 19, 18
 	case MethodWrongTimestamp:
 		options = staleTimestampOptions(timestamp, tcpOptions)
+	case MethodWrongTTL:
 	default:
 		return nil, errors.New("unknown method ", method)
 	}
@@ -79,6 +80,9 @@ func buildPacket(method string, src, dst netip.AddrPort, seq, ack, timestamp uin
 		ip[0] = 0x45
 		binary.BigEndian.PutUint16(ip[2:], uint16(len(packet)))
 		ip[8], ip[9] = 64, 6 // TTL, TCP
+		if method == MethodWrongTTL {
+			ip[8] = ttl
+		}
 		copy(ip[12:], from)
 		copy(ip[16:], to)
 		binary.BigEndian.PutUint16(ip[10:], fold(sum(0, ip)))
@@ -86,6 +90,9 @@ func buildPacket(method string, src, dst netip.AddrPort, seq, ack, timestamp uin
 		ip[0] = 0x60
 		binary.BigEndian.PutUint16(ip[4:], uint16(len(tcp)))
 		ip[6], ip[7] = 6, 64 // TCP, hop limit
+		if method == MethodWrongTTL {
+			ip[7] = ttl
+		}
 		copy(ip[8:], from)
 		copy(ip[24:], to)
 	}

@@ -74,11 +74,12 @@ const (
 // sequence numbers ahead of it.
 type windowsInjector struct {
 	method   string
+	ttl      uint8
 	src, dst netip.AddrPort
 	handle   uintptr
 }
 
-func newInjector(conn *net.TCPConn, method string) (injector, error) {
+func newInjector(conn *net.TCPConn, method string, ttl uint8, _ string) (injector, error) {
 	d := divert()
 	if d.err != nil {
 		return nil, errors.New("load WinDivert.dll").Base(d.err)
@@ -99,7 +100,7 @@ func newInjector(conn *net.TCPConn, method string) (injector, error) {
 	if windows.Handle(handle) == windows.InvalidHandle {
 		return nil, errors.New("open WinDivert (needs administrator)").Base(errno)
 	}
-	return &windowsInjector{method: method, src: src, dst: dst, handle: handle}, nil
+	return &windowsInjector{method: method, ttl: ttl, src: src, dst: dst, handle: handle}, nil
 }
 
 // Pointers are converted in the argument lists of Proc.Call, which keeps them valid.
@@ -126,9 +127,9 @@ func (i *windowsInjector) stopRecv() {
 	divert().procs[procShutdown].Call(i.handle, shutdownRecv)
 }
 
-func (i *windowsInjector) send(fake []byte, write func() (int, error)) (int, error) {
+func (i *windowsInjector) send(fake, real []byte, write func([]byte) (int, error)) (int, error) {
 	// The handle is already open, so the driver queues what write sends.
-	n, err := write()
+	n, err := write(real)
 	if err != nil {
 		return n, err
 	}
@@ -137,7 +138,7 @@ func (i *windowsInjector) send(fake []byte, write func() (int, error)) (int, err
 
 	buf := make([]byte, 0xffff+40)
 	var addr divertAddress
-	real, err := i.recv(buf, &addr)
+	real, err = i.recv(buf, &addr)
 	if err != nil {
 		return n, errors.New("the first data packet was not captured").Base(err)
 	}
@@ -167,7 +168,7 @@ func (i *windowsInjector) sendFake(fake, real []byte, addr divertAddress) error 
 	if i.method == MethodWrongTimestamp {
 		timestamp, _ = readTimestamp(tcp[20:tcpHeaderLen])
 	}
-	packet, err := buildPacket(i.method, i.src, i.dst,
+	packet, err := buildPacket(i.method, i.ttl, i.src, i.dst,
 		binary.BigEndian.Uint32(tcp[4:]), binary.BigEndian.Uint32(tcp[8:]), timestamp, tcp[20:tcpHeaderLen], fake)
 	if err != nil {
 		return err
@@ -189,4 +190,5 @@ func (i *windowsInjector) drain(buf []byte) {
 	}
 }
 
-func (i *windowsInjector) close() { divert().procs[procClose].Call(i.handle) }
+func (i *windowsInjector) close()  { divert().procs[procClose].Call(i.handle) }
+func (i *windowsInjector) cancel() {}

@@ -9,4 +9,5 @@ option java_multiple_files = true;
 message Config {
   string method = 1;
   string sni = 2;
+  int32 ttl = 3;
 }

@@ -14,6 +14,7 @@ func TestFinalMaskSNISpoofMethods(t *testing.T) {
 		snispoof.MethodWrongAck,
 		snispoof.MethodWrongMD5,
 		snispoof.MethodWrongTimestamp,
+		snispoof.MethodWrongTTL,
 	}
 	for _, method := range methods {
 		mask, err := (&conf.SNISpoof{Method: method, SNI: "decoy.example"}).Build()
@@ -22,8 +23,27 @@ func TestFinalMaskSNISpoofMethods(t *testing.T) {
 			continue
 		}
 		config, ok := mask.(*snispoof.Config)
-		if !ok || config.Method != method || config.Sni != "decoy.example" {
+		if !ok || config.Method != method || config.Sni != "decoy.example" ||
+			method == snispoof.MethodWrongTTL && config.Ttl != snispoof.DefaultTTL {
 			t.Errorf("%s: unexpected config %#v", method, mask)
+		}
+	}
+}
+
+func TestFinalMaskSNISpoofTTLValidation(t *testing.T) {
+	for _, ttl := range []int32{1, 8, 255} {
+		mask, err := (&conf.SNISpoof{Method: snispoof.MethodWrongTTL, SNI: "decoy.example", TTL: ttl}).Build()
+		if err != nil {
+			t.Errorf("TTL %d: %v", ttl, err)
+			continue
+		}
+		if got := mask.(*snispoof.Config).Ttl; got != ttl {
+			t.Errorf("TTL %d built as %d", ttl, got)
+		}
+	}
+	for _, ttl := range []int32{-1, 256} {
+		if _, err := (&conf.SNISpoof{Method: snispoof.MethodWrongTTL, SNI: "decoy.example", TTL: ttl}).Build(); err == nil {
+			t.Errorf("accepted TTL %d", ttl)
 		}
 	}
 }

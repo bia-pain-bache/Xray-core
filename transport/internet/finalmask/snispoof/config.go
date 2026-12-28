@@ -17,12 +17,15 @@ const (
 	MethodWrongAck       = "wrong-ack"
 	MethodWrongMD5       = "wrong-md5"
 	MethodWrongTimestamp = "wrong-timestamp"
+	MethodWrongTTL       = "wrong-ttl"
+	DefaultTTL           = 6
 )
 
 // injector sends the fake ahead of the data of one connection.
 type injector interface {
 	// send calls write, which writes the real data, and puts fake on the wire before it.
-	send(fake []byte, write func() (int, error)) (int, error)
+	send(fake, real []byte, write func([]byte) (int, error)) (int, error)
+	cancel()
 	close()
 }
 
@@ -35,11 +38,15 @@ func (c *Config) WrapConnClient(_ context.Context, conn net.Conn, _ *net.Destina
 	if err != nil {
 		return nil, errors.New("sni-spoof: failed to build the fake ClientHello").Base(err)
 	}
-	inj, err := newInjector(tcp, c.Method)
+	ttl := c.Ttl
+	if ttl == 0 {
+		ttl = DefaultTTL
+	}
+	inj, err := newInjector(tcp, c.Method, uint8(ttl), c.Sni)
 	if err != nil {
 		return nil, errors.New("sni-spoof: failed to set up injection").Base(err)
 	}
-	return &spoofConn{Conn: conn, inj: inj, fake: fake}, nil
+	return &spoofConn{Conn: conn, inj: inj, fake: fake, cancel: inj.cancel}, nil
 }
 
 func (c *Config) WrapConnServer(context.Context, net.Conn) (net.Conn, error) {
