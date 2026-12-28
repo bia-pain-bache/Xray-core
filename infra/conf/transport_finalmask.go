@@ -23,6 +23,7 @@ import (
 	"github.com/xtls/xray-core/common/net"
 	"github.com/xtls/xray-core/common/serial"
 	"github.com/xtls/xray-core/transport/internet"
+	"github.com/xtls/xray-core/transport/internet/finalmask/desync"
 	"github.com/xtls/xray-core/transport/internet/finalmask/filter"
 	"github.com/xtls/xray-core/transport/internet/finalmask/fragment"
 	"github.com/xtls/xray-core/transport/internet/finalmask/header/custom"
@@ -87,6 +88,7 @@ var (
 		"header-custom":  func() interface{} { return new(HeaderCustomTCP) },
 		"proxy-protocol": func() interface{} { return new(ProxyProtocol) },
 		"fragment":       func() interface{} { return new(FragmentMask) },
+		"desync":         func() interface{} { return new(Desync) },
 		"sni-spoof":      func() interface{} { return new(SNISpoof) },
 		"sudoku":         func() interface{} { return new(Sudoku) },
 		"xmc":            func() interface{} { return new(XMC) },
@@ -330,6 +332,31 @@ func (c *SNISpoof) Build() (proto.Message, error) {
 		return nil, errors.New("sni-spoof: sni is required")
 	}
 	return &snispoof.Config{Method: c.Method, Sni: c.SNI, Ttl: ttl}, nil
+}
+
+type Desync struct {
+	Method   string `json:"method"`
+	Position string `json:"position"`
+}
+
+func (c *Desync) Build() (proto.Message, error) {
+	method := c.Method
+	if method == "" {
+		method = desync.MethodDisorder
+	}
+	switch method {
+	case desync.MethodDisorder, desync.MethodOOB, desync.MethodDISOOB:
+	default:
+		return nil, errors.New("desync: unsupported method ", method)
+	}
+	position := c.Position
+	if position == "" {
+		position = desync.DefaultPosition
+	}
+	if err := desync.ValidatePosition(position); err != nil {
+		return nil, err
+	}
+	return &desync.Config{Method: method, Position: position}, nil
 }
 
 type FragmentMask struct {

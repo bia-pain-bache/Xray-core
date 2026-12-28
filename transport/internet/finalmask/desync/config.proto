@@ -1,0 +1,12 @@
+syntax = "proto3";
+
+package xray.transport.internet.finalmask.desync;
+option csharp_namespace = "Xray.Transport.Internet.Finalmask.Desync";
+option go_package = "github.com/xtls/xray-core/transport/internet/finalmask/desync";
+option java_package = "com.xray.transport.internet.finalmask.desync";
+option java_multiple_files = true;
+
+message Config {
+  string method = 1;
+  string position = 2;
+}
