@@ -146,7 +146,7 @@ func TestLeakFiltersAccepted(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := addLeakFilters(engine, loopback, newLeakFilters(leaks, c.route4, c.route6)); err != nil {
+		if err := addLeakFilters(engine, loopback, newLeakFilters(leaks, c.route4, c.route6), []netip.Prefix{netip.MustParsePrefix("104.17.147.22/32"), netip.MustParsePrefix("2606:4700::1/128")}); err != nil {
 			skipUnlessElevated(err)
 		}
 	}

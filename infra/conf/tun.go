@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math/big"
 	"net"
+	"net/netip"
 	"runtime"
 	"strconv"
 	"strings"
@@ -26,9 +27,32 @@ type TunConfig struct {
 	AutoOutboundsInterface *string  `json:"autoOutboundsInterface"`
 	AutoSystemDnsToGateway bool     `json:"autoSystemDnsToGateway"`
 	AutoSystemWfpBlockLeak []string `json:"autoSystemWfpBlockLeak"`
+	IPsExcluded            []string `json:"ipsExcluded"`
+}
+
+func normalizeExcludedIPs(ips []string) ([]string, error) {
+	seen := make(map[netip.Addr]struct{}, len(ips))
+	var normalized []string
+	for _, raw := range ips {
+		addr, err := netip.ParseAddr(strings.TrimSpace(raw))
+		if err != nil || addr.Zone() != "" || addr.IsUnspecified() || addr.IsLoopback() {
+			return nil, errors.New("invalid ipsExcluded IP address: ", raw)
+		}
+		addr = addr.Unmap()
+		if _, ok := seen[addr]; ok {
+			continue
+		}
+		seen[addr] = struct{}{}
+		normalized = append(normalized, addr.String())
+	}
+	return normalized, nil
 }
 
 func (v *TunConfig) Build() (proto.Message, error) {
+	excludedIPs, err := normalizeExcludedIPs(v.IPsExcluded)
+	if err != nil {
+		return nil, err
+	}
 	config := &tun.Config{
 		Name:                   v.Name,
 		Desc:                   v.Desc,
@@ -38,6 +62,7 @@ func (v *TunConfig) Build() (proto.Message, error) {
 		UserLevel:              v.UserLevel,
 		AutoSystemRoutingTable: v.AutoSystemRoutingTable,
 		AutoSystemDnsToGateway: v.AutoSystemDnsToGateway,
+		IpsExcluded:            excludedIPs,
 	}
 	if v.GUID != "" {
 		// only Windows gives the TUN a GUID, but a config is checked wherever it is loaded

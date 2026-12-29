@@ -47,6 +47,7 @@ type WindowsTun struct {
 	guard    outboundGuard
 	wfp      windows.Handle
 	resolver *savedResolver
+	excluded *excludedRouteManager
 	skipStop chan struct{}
 	skipDone chan struct{}
 	closed   bool
@@ -319,6 +320,10 @@ startOver:
 	// With IPv6 off by DisabledComponents, IPv6 setup failures are only logged,
 	// and IPv6 still works until the reboot that applies it. So "misconfigtun"
 	// then blocks IPv6 outside the TUN whatever the routes.
+	excluded, err := t.excludedPrefixes()
+	if err != nil {
+		return err
+	}
 	block := newLeakFilters(leaks, route4, route6 && !off6)
 	if route4 || route6 {
 		dnsClient := func(l leak) bool { return l.name == "windnsclient" }
@@ -331,7 +336,7 @@ startOver:
 		}
 	}
 	if blocked := block.String(); (route4 || route6) && blocked != "" {
-		if t.wfp, err = blockLeaks(t.luid, block); err != nil {
+		if t.wfp, err = blockLeaks(t.luid, block, excluded); err != nil {
 			// Rather no TUN than a leaking one.
 			return errors.New("unable to block ", blocked, " outside the TUN (remove autoSystemWfpBlockLeak to run without)").Base(err)
 		}
@@ -366,11 +371,22 @@ startOver:
 			t.guard.families = append(t.guard.families, windows.AF_INET6)
 		}
 		t.guard.check()
+		if len(excluded) > 0 {
+			t.excluded = newExcludedRouteManager(excluded)
+			if err := t.excluded.Reconcile(true); err != nil {
+				return errors.New("unable to route excluded IP addresses").Base(err)
+			}
+		}
 		// Only a registered callback goes into the fields: a nil pointer in
 		// them would not compare equal to nil in Close.
 		cbr, err := winipcfg.RegisterRouteChangeCallback(func(notificationType winipcfg.MibNotificationType, route *winipcfg.MibIPforwardRow2) {
 			updater.Update()
 			t.guard.check()
+			if t.excluded != nil && (route == nil || t.excluded.Handles(route.DestinationPrefix.Prefix())) {
+				if err := t.excluded.Reconcile(false); err != nil {
+					errors.LogWarningInner(context.Background(), err, "[tun] unable to update excluded IP routes")
+				}
+			}
 		})
 		if err != nil {
 			return err
@@ -379,6 +395,11 @@ startOver:
 		cbi, err := winipcfg.RegisterInterfaceChangeCallback(func(notificationType winipcfg.MibNotificationType, iface *winipcfg.MibIPInterfaceRow) {
 			updater.Update()
 			t.guard.check()
+			if t.excluded != nil {
+				if err := t.excluded.Reconcile(false); err != nil {
+					errors.LogWarningInner(context.Background(), err, "[tun] unable to update excluded IP routes")
+				}
+			}
 		})
 		if err != nil {
 			return err
@@ -386,6 +407,27 @@ startOver:
 		t.cbi = cbi
 	}
 	return nil
+}
+
+// excludedPrefixes returns the host prefixes of ipsExcluded, which are routed
+// outside the TUN. That only works with autoOutboundsInterface.
+func (t *WindowsTun) excludedPrefixes() ([]netip.Prefix, error) {
+	if len(t.options.IpsExcluded) == 0 {
+		return nil, nil
+	}
+	if updater == nil {
+		errors.LogWarning(context.Background(), "[tun] excluded IP routing needs autoOutboundsInterface, ignoring ", t.options.IpsExcluded)
+		return nil, nil
+	}
+	var prefixes []netip.Prefix
+	for _, raw := range t.options.IpsExcluded {
+		addr, err := netip.ParseAddr(raw)
+		if err != nil {
+			return nil, errors.New("invalid excluded IP address: ", raw).Base(err)
+		}
+		prefixes = append(prefixes, netip.PrefixFrom(addr, addr.BitLen()))
+	}
+	return prefixes, nil
 }
 
 func (t *WindowsTun) Close() error {
@@ -401,6 +443,9 @@ func (t *WindowsTun) Close() error {
 	}
 	if t.cbi != nil {
 		t.cbi.Unregister()
+	}
+	if t.excluded != nil {
+		t.excluded.Close()
 	}
 	t.guard.restore()
 	if t.luid != 0 {

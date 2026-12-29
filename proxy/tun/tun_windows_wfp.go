@@ -365,7 +365,7 @@ const (
 //
 // The filters live in a dynamic WFP session: closing the returned engine handle
 // with closeWFPEngine deletes them, and so does Windows when the process dies.
-func blockLeaks(tun winipcfg.LUID, block leakFilters) (windows.Handle, error) {
+func blockLeaks(tun winipcfg.LUID, block leakFilters, excluded []netip.Prefix) (windows.Handle, error) {
 	engine, err := openWFPEngine()
 	if err != nil {
 		return 0, err
@@ -374,7 +374,7 @@ func blockLeaks(tun winipcfg.LUID, block leakFilters) (windows.Handle, error) {
 		closeWFPEngine(engine)
 		return 0, errors.New("FwpmTransactionBegin0 failed").Base(err)
 	}
-	err = addLeakFilters(engine, tun, block)
+	err = addLeakFilters(engine, tun, block, excluded)
 	if err == nil {
 		if err = fwpmResult(procFwpmTransactionCommit0.Call(uintptr(engine))); err != nil {
 			err = errors.New("FwpmTransactionCommit0 failed").Base(err)
@@ -411,7 +411,7 @@ func closeWFPEngine(engine windows.Handle) {
 
 // addLeakFilters adds the filters of blockLeaks in a sublayer of their own.
 // blockLeaks runs it in a transaction, so that they take effect all at once.
-func addLeakFilters(engine windows.Handle, tun winipcfg.LUID, block leakFilters) error {
+func addLeakFilters(engine windows.Handle, tun winipcfg.LUID, block leakFilters, excluded []netip.Prefix) error {
 	exe, err := os.Executable()
 	if err != nil {
 		return err
@@ -562,6 +562,21 @@ func addLeakFilters(engine windows.Handle, tun winipcfg.LUID, block leakFilters)
 		for _, p := range append(layer.permits, throughTUN) {
 			if err := add(layer.key, "permit "+p.name, 0, fwpActionPermit, weightPermit, p.conditions...); err != nil {
 				return err
+			}
+		}
+		// The excluded addresses are routed outside the TUN, and packets that
+		// another driver reinjects there, like WinDivert, are not Xray's.
+		if layer.key == &fwpmLayerALEAuthConnectV4 || layer.key == &fwpmLayerALEAuthConnectV6 {
+			var prefixes []netip.Prefix
+			for _, prefix := range excluded {
+				if prefix.Addr().Is6() == layer.ipv6 {
+					prefixes = append(prefixes, prefix)
+				}
+			}
+			if len(prefixes) > 0 {
+				if err := add(layer.key, "permit excluded IPs", 0, fwpActionPermit, weightPermit, remote(prefixes...)...); err != nil {
+					return err
+				}
 			}
 		}
 		for _, l := range block {

@@ -18,4 +18,5 @@ message Config {
   bool auto_system_dns_to_gateway = 9;
   repeated string auto_system_wfp_block_leak = 10;
   string GUID = 11;
+  repeated string ips_excluded = 12;
 }
