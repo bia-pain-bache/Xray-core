@@ -99,6 +99,7 @@ var (
 		"header-custom": func() interface{} { return new(HeaderCustomUDP) },
 		"mkcp-legacy":   func() interface{} { return new(MkcpLegacy) },
 		"noise":         func() interface{} { return new(NoiseMask) },
+		"wg-noise":      func() interface{} { return new(WgNoiseMask) },
 		"salamander":    func() interface{} { return new(Salamander) },
 		"sudoku":        func() interface{} { return new(Sudoku) },
 		"xdns":          func() interface{} { return new(XDNS) },
