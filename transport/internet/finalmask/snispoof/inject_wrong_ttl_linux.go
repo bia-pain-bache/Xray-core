@@ -33,7 +33,7 @@ type wrongTTLInjector struct {
 
 func newWrongTTLInjector(conn *net.TCPConn, ttl uint8, serverName string) *wrongTTLInjector {
 	if ttl == 0 {
-		ttl = DefaultTTL
+		ttl = autoTTL(conn)
 	}
 	done := make(chan struct{})
 	return &wrongTTLInjector{conn: conn, ttl: ttl, serverName: serverName, done: done}
@@ -98,6 +98,7 @@ func (i *wrongTTLInjector) send(fake []byte, real []byte, write func([]byte) (in
 	consumed, sendErr := i.sendPrefix(raw, payload, real)
 	restoreErr := wrongTTLRestoreSocketTTL(raw, level, option, originalTTL)
 	if sendErr != nil || restoreErr != nil {
+		forgetTTL(i.conn) // the path may have changed
 		return consumed, errors.New("wrong-ttl failed; send error: ", sendErr, "; TTL restore error: ", restoreErr)
 	}
 	if consumed == len(real) {

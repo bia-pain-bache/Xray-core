@@ -319,12 +319,9 @@ func (c *SNISpoof) Build() (proto.Message, error) {
 	}
 	var ttl int32
 	if c.Method == snispoof.MethodWrongTTL {
-		ttl = c.TTL
-		if ttl == 0 {
-			ttl = snispoof.DefaultTTL
-		}
-		if ttl < 1 || ttl > 255 {
-			return nil, errors.New("sni-spoof: ttl must be from 1 through 255")
+		ttl = c.TTL // 0: measured at dial time
+		if ttl < 0 || ttl > 255 {
+			return nil, errors.New("sni-spoof: ttl must be from 0 through 255")
 		}
 	} else if c.TTL != 0 {
 		return nil, errors.New("sni-spoof: ttl requires method wrong-ttl")

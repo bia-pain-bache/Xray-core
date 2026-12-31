@@ -24,7 +24,7 @@ func TestFinalMaskSNISpoofMethods(t *testing.T) {
 		}
 		config, ok := mask.(*snispoof.Config)
 		if !ok || config.Method != method || config.Sni != "decoy.example" ||
-			method == snispoof.MethodWrongTTL && config.Ttl != snispoof.DefaultTTL {
+			method == snispoof.MethodWrongTTL && config.Ttl != 0 {
 			t.Errorf("%s: unexpected config %#v", method, mask)
 		}
 	}

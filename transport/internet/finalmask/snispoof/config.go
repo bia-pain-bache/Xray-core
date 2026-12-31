@@ -39,7 +39,7 @@ func (c *Config) WrapConnClient(_ context.Context, conn net.Conn, _ *net.Destina
 		return nil, errors.New("sni-spoof: failed to build the fake ClientHello").Base(err)
 	}
 	ttl := c.Ttl
-	if ttl == 0 {
+	if ttl == 0 && c.Method != MethodWrongTTL { // wrong-ttl measures it
 		ttl = DefaultTTL
 	}
 	inj, err := newInjector(tcp, c.Method, uint8(ttl), c.Sni)

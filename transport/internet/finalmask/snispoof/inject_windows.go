@@ -193,6 +193,9 @@ func newInjector(conn *net.TCPConn, method string, ttl uint8, _ string) (injecto
 	if err != nil {
 		return nil, err
 	}
+	if method == MethodWrongTTL && ttl == 0 {
+		ttl = autoTTL(conn)
+	}
 	return &windowsInjector{method: method, ttl: ttl, src: src, dst: dst, handle: h,
 		result: make(chan error, 1), done: make(chan struct{})}, nil
 }
