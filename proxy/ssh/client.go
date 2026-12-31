@@ -146,15 +146,17 @@ func parseKey(key, passphrase string) (ssh.Signer, error) {
 	return nil, errors.New("the private key can't be read: check that it is complete and unchanged").Base(err)
 }
 
+// Name implements proxy.Outbound.
+func (c *Client) Name() string {
+	return "ssh"
+}
+
 // Process implements proxy.Outbound.
 func (c *Client) Process(ctx context.Context, link *buf.Link) error {
-	outbounds := session.OutboundsFromContext(ctx)
-	ob := outbounds[len(outbounds)-1]
+	ob := session.OutboundFromContext(ctx)
 	if !ob.Target.IsValid() {
 		return errors.New("target not specified")
 	}
-	ob.Name = "ssh"
-	ob.CanSpliceCopy = 3
 	if ob.Target.Network != net.Network_TCP {
 		return errors.New("SSH carries TCP only")
 	}
